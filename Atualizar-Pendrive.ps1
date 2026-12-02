@@ -30,3 +30,4 @@ robocopy (Join-Path $PSScriptRoot 'Ferramentas-IA') (Join-Path $Destino 'Ferrame
 if ($LASTEXITCODE -ge 8) { throw "robocopy falhou (codigo $LASTEXITCODE)" }
 
 Write-Host 'Pendrive atualizado.' -ForegroundColor Green
+exit 0
