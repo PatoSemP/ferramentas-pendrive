@@ -11,7 +11,7 @@ if errorlevel 1 (
 :menu
 cls
 echo ==========================================
-echo   Drivers e Saude do Hardware
+echo   Drivers e Saude do Hardware - TI
 echo ==========================================
 echo   1 - Diagnostico (nao altera nada)
 echo   2 - Atualizar drivers (Windows Update + fabricante)

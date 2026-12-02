@@ -1,4 +1,4 @@
-# Ferramentas do pendrive
+# Ferramentas do pendrive (TI)
 
 Painel de suporte técnico que roda direto do pendrive `FERRAMENTAS`, em qualquer PC com Windows 10 ou 11.
 

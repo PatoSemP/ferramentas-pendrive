@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions
-title FERRAMENTAS DE SUPORTE TECNICO
+title FERRAMENTAS DE SUPORTE TECNICO - TI
 
 chcp 65001 >nul
 
@@ -23,7 +23,7 @@ color 0A
 cls
 echo.
 echo  ╔════════════════════════════════════════════════════════════════════╗
-echo  ║ PAINEL DE FERRAMENTAS                                              ║
+echo  ║ PAINEL DE FERRAMENTAS - TI                                         ║
 echo  ╠════════════════════════════════════════════════════════════════════╣
 echo  ║ ONLINE (precisa de internet)                                       ║
 echo  ║   [1] Chris Titus WinUtil       (GUI / tweaks / apps)              ║

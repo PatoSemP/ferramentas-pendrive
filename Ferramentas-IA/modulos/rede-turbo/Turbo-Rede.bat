@@ -11,7 +11,7 @@ if errorlevel 1 (
 :menu
 cls
 echo ==========================================
-echo   Turbo Rede
+echo   Turbo Rede - TI
 echo ==========================================
 echo   1 - Ver status / ajustes pendentes
 echo   2 - Simular (mostra o que seria alterado)
