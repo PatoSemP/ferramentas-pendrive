@@ -1,4 +1,4 @@
-# Ferramentas do pendrive (TI Enebra)
+# Ferramentas do pendrive
 
 Painel de suporte técnico que roda direto do pendrive `FERRAMENTAS`, em qualquer PC com Windows 10 ou 11.
 
