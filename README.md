@@ -11,6 +11,7 @@ Ferramentas-IA/modulos/
   drivers-saude/                diagnóstico de hardware e atualização de drivers
   otimizar/                     limpeza e plano de energia para notebook
   info/                         ficha do PC para chamado
+  atualizar/                    baixa a versão mais nova do GitHub (opção [U])
 Atualizar-Pendrive.ps1          copia este repositório para o pendrive
 ```
 
@@ -23,7 +24,9 @@ Os programas portáteis (CPU-Z, GPU-Z, CrystalDiskInfo) e os instaladores ficam 
 3. Faça o commit e o push.
 4. Com o pendrive conectado, rode `.\Atualizar-Pendrive.ps1`.
 
-O script de atualização nunca apaga nada no pendrive. Relatórios, backups e fichas gerados nas máquinas ficam no pendrive, dentro de cada módulo e em `Ferramentas-IA/fichas/`.
+Outra opção é usar o **[U]** no painel em qualquer PC com internet: ele baixa a versão mais nova do GitHub direto para o pendrive.
+
+Nenhum dos dois modos de atualização apaga nada no pendrive. Relatórios, backups e fichas gerados nas máquinas ficam no pendrive, dentro de cada módulo e em `Ferramentas-IA/fichas/`.
 
 ## Regras
 

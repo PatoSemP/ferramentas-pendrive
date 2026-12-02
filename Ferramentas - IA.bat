@@ -39,12 +39,14 @@ echo  ║   [8] Otimizar Notebook         (limpeza + plano de energia)       ║
 echo  ║   [9] Programas portateis       (CPU-Z / GPU-Z / CrystalDisk)      ║
 echo  ║   [F] Ficha do PC               (copia dados p/ chamado)           ║
 echo  ║                                                                    ║
+echo  ║   [U] Atualizar este painel pelo GitHub                            ║
 echo  ║   [0] Sair                                                         ║
 echo  ╚════════════════════════════════════════════════════════════════════╝
 echo    Computador: %COMPUTERNAME%
 echo.
-choice /c 123456789F0 /n /m " Selecione uma opcao: "
+choice /c 123456789F0U /n /m " Selecione uma opcao: "
 set OP=%errorlevel%
+if %OP%==12 goto ATUALIZAR
 if %OP%==1  goto WINUTILS
 if %OP%==2  goto RAPHIRE_GUI
 if %OP%==3  goto RAPHIRE_NOGUI
@@ -185,6 +187,13 @@ goto DRIVERS
 cls
 %PS% "%MOD%\otimizar\Otimizar-Notebook.ps1"
 goto MENU
+
+:ATUALIZAR
+cls
+call :INTERNET || goto MENU
+:: O painel fecha para que o proprio .bat possa ser sobrescrito; o atualizador reabre no final.
+start "Atualizar painel" powershell -NoProfile -ExecutionPolicy Bypass -File "%MOD%\atualizar\Atualizar-Painel.ps1" -Relancar
+exit
 
 :FICHA
 cls
