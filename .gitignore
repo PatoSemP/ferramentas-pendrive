@@ -1,0 +1,22 @@
+# Certificados e segredos
+*.pfx
+*.p12
+*.cer
+*.key
+*.pem
+.env
+config.json
+
+# Binarios e instaladores (ficam so no pendrive)
+*.exe
+*.msi
+*.zip
+*.7z
+*.iso
+
+# Gerado nas maquinas
+**/relatorios/
+**/logs/
+**/backups/
+**/backup-drivers/
+fichas/
