@@ -73,84 +73,34 @@ START "Microsoft Activation Scripts" powershell -NoProfile -ExecutionPolicy Bypa
 call :ABERTO
 goto MENU
 
-:PEGAR
-set "ARQ=%~dp0Ferramentas-IA\locais\%~1"
-if exist "%ARQ%" exit /b 0
-echo.
-echo  Este item ainda nao esta no pendrive.
-echo   [1] Baixar e usar daqui pra frente
-echo   [2] Abrir online so desta vez
-echo   [0] Voltar
-choice /c 120 /n /m " Opcao: "
-if errorlevel 3 exit /b 1
-if errorlevel 2 exit /b 2
-%PS% "%MOD%\atualizar\Baixar-Apps.ps1" -Item %~2
-if errorlevel 1 (
-    echo.
-    echo  Nao baixou. Nada foi apagado.
-    pause
-    exit /b 1
-)
-exit /b 0
-
 :WINUTILS
 cls
-call :PEGAR WinUtil.ps1 WinUtil
-if errorlevel 2 goto WINUTILS_ONLINE
-if errorlevel 1 goto MENU
-START "Chris Titus WinUtil" powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Ferramentas-IA\locais\WinUtil.ps1"
-call :ABERTO
-goto MENU
-
-:WINUTILS_ONLINE
 call :INTERNET || goto MENU
+echo  STATUS: Windows Utility (Chris Titus)
 START "Chris Titus WinUtil" powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://christitus.com/win | iex"
 call :ABERTO
 goto MENU
 
 :RAPHIRE_GUI
 cls
-call :PEGAR Win11Debloat.ps1 Debloat
-if errorlevel 2 goto RAPHIRE_GUI_ONLINE
-if errorlevel 1 goto MENU
-START "Win11Debloat (Raphire)" powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Ferramentas-IA\locais\Win11Debloat.ps1"
-call :ABERTO
-goto MENU
-
-:RAPHIRE_GUI_ONLINE
 call :INTERNET || goto MENU
+echo  STATUS: Win11Debloat (Raphire) - menu interativo
 START "Win11Debloat (Raphire)" powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((irm 'https://debloat.raphi.re/')))"
 call :ABERTO
 goto MENU
 
 :RAPHIRE_NOGUI
 cls
-call :PEGAR Win11Debloat.ps1 Debloat
-if errorlevel 2 goto RAPHIRE_NOGUI_ONLINE
-if errorlevel 1 goto MENU
-echo  Debloat silencioso a partir da copia local.
-START "Debloat Reddit Defaults" powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Ferramentas-IA\locais\Win11Debloat.ps1" -CreateRestorePoint -RunDefaults -RemoveGamingApps -DisableDVR -DisableGameBarIntegration -DisableTelemetry -DisableBing -DisableSuggestions -DisableCopilot -DisableWidgets -Silent
-call :ABERTO
-goto MENU
-
-:RAPHIRE_NOGUI_ONLINE
 call :INTERNET || goto MENU
-echo  Debloat Reddit Defaults (baixa agora)
+echo  STATUS: Debloat Reddit Defaults (Win11Debloat silencioso)
 START "Debloat Reddit Defaults" powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((irm 'https://debloat.raphi.re/'))) -CreateRestorePoint -RunDefaults -RemoveGamingApps -DisableDVR -DisableGameBarIntegration -DisableTelemetry -DisableBing -DisableSuggestions -DisableCopilot -DisableWidgets -Silent"
 call :ABERTO
 goto MENU
 
 :DRIVERDIAG
 cls
-call :PEGAR DriverDiag.ps1 DriverDiag
-if errorlevel 2 goto DRIVERDIAG_ONLINE
-if errorlevel 1 goto MENU
-START "DriverDiag" powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Ferramentas-IA\locais\DriverDiag.ps1"
-call :ABERTO
-goto MENU
-
-:DRIVERDIAG_ONLINE
 call :INTERNET || goto MENU
+echo  STATUS: DriverDiag
 START "DriverDiag" powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/PatoSemP/DriverDiag/main/bootstrap.ps1')))"
 call :ABERTO
 goto MENU
@@ -158,7 +108,7 @@ goto MENU
 :BAIXAR
 cls
 call :INTERNET || goto MENU
-echo  Baixando o que ainda nao esta no pendrive...
+echo  Baixando CPU-Z, GPU-Z e CrystalDiskInfo para o pendrive...
 echo.
 %PS% "%MOD%\atualizar\Baixar-Apps.ps1" -Item Faltando
 echo.
@@ -254,7 +204,7 @@ if %OP%==4 (
 )
 if %OP%==1 call :ABRIR_OU_BAIXAR "CPU-Z\cpuz.exe" CPUZ
 if %OP%==2 call :ABRIR_OU_BAIXAR "GPU-Z\GPU-Z.exe" GPUZ
-if %OP%==3 call :ABRIR_OU_BAIXAR "CrystalDiskInfo\DiskInfo64.exe" Crystal
+if %OP%==3 call :ABRIR_CRYSTAL
 goto PORTATEIS
 
 :ABRIR_OU_BAIXAR
@@ -270,6 +220,14 @@ if errorlevel 2 exit /b
 call :INTERNET || exit /b
 %PS% "%MOD%\atualizar\Baixar-Apps.ps1" -Item %~2
 if exist "%~dp0%~1" start "" "%~dp0%~1"
+exit /b
+
+:ABRIR_CRYSTAL
+if exist "%~dp0CrystalDiskInfo\DiskInfo64.exe" (
+    start "" "%~dp0CrystalDiskInfo\DiskInfo64.exe"
+    exit /b
+)
+call :ABRIR_OU_BAIXAR "CrystalDiskInfo\CrystalDiskInfo.exe" Crystal
 exit /b
 
 :ABRIR

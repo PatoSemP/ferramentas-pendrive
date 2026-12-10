@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS
-    Baixa para o pendrive os programas e scripts que o painel usava so online.
-    Nao apaga o que ja existe. So grava de novo se -Forcar.
+    Baixa CPU-Z, GPU-Z e CrystalDiskInfo para pastas na raiz do pendrive.
+    So diz que baixou se o .exe existir e for um programa de verdade.
 #>
 param(
-    [ValidateSet('WinUtil', 'Debloat', 'DriverDiag', 'CPUZ', 'GPUZ', 'Crystal', 'Faltando')]
+    [ValidateSet('CPUZ', 'GPUZ', 'Crystal', 'Faltando')]
     [string]$Item = 'Faltando',
     [switch]$Forcar
 )
@@ -14,74 +14,112 @@ $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $Raiz = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
-$Locais = Join-Path $Raiz 'Ferramentas-IA\locais'
-New-Item -ItemType Directory -Path $Locais -Force | Out-Null
+$ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36'
 
 function Escrever([string]$Texto, [string]$Cor = 'Gray') { Write-Host $Texto -ForegroundColor $Cor }
 
+function Test-Exe([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path)) { return $false }
+    $item = Get-Item -LiteralPath $Path
+    if ($item.Length -lt 200KB) { return $false }
+    $fs = [System.IO.File]::OpenRead($item.FullName)
+    try {
+        $b = New-Object byte[] 2
+        [void]$fs.Read($b, 0, 2)
+        return ($b[0] -eq 0x4D -and $b[1] -eq 0x5A)
+    } finally { $fs.Close() }
+}
+
+function Get-UrlWinget([string]$Id) {
+    $out = winget show $Id --source winget --disable-interactivity --accept-source-agreements | Out-String
+    $m = [regex]::Matches($out, 'https://\S+')
+    $url = $m | ForEach-Object { $_.Value.TrimEnd('.', ')') } | Where-Object { $_ -match '\.exe($|/download$)' } | Select-Object -Last 1
+    if (-not $url) { throw "winget nao devolveu o instalador de $Id" }
+    return $url
+}
+
 function Baixar([string]$Url, [string]$Destino) {
-    Escrever "  $($Url.Split('?')[0])" 'DarkGray'
-    Invoke-WebRequest -Uri $Url -OutFile $Destino -UseBasicParsing -Headers @{ 'User-Agent' = 'Ferramentas-IA' }
-}
-
-function Garantir([string]$Destino, [scriptblock]$Acao) {
-    if ((Test-Path $Destino) -and -not $Forcar) {
-        Escrever "  ja esta no pendrive" 'Green'
-        return
+    Escrever "  $Url" 'DarkGray'
+    Invoke-WebRequest -Uri $Url -OutFile $Destino -UseBasicParsing -Headers @{
+        'User-Agent' = $ua
+        'Referer'    = 'https://www.techpowerup.com/'
     }
-    & $Acao
-    if (-not (Test-Path $Destino)) { throw "nao gravou $Destino" }
-    Escrever "  salvo" 'Green'
+    $item = Get-Item -LiteralPath $Destino
+    if ($item.Length -lt 100KB) { throw "arquivo pequeno demais ($($item.Length) bytes), nao e o programa" }
 }
 
-function Expandir-Onde([string]$Zip, [string]$Pasta, [string]$Exe) {
+function Expandir-Onde([string]$Zip, [string]$Pasta, [string[]]$Exes, [string]$NomeFinal) {
     $tmp = Join-Path $env:TEMP ("fx-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Path $tmp -Force | Out-Null
     try {
         Expand-Archive -Path $Zip -DestinationPath $tmp -Force
-        $achado = Get-ChildItem $tmp -Recurse -Filter $Exe -File | Select-Object -First 1
-        if (-not $achado) { throw "o zip nao contem $Exe" }
+        $achado = $null
+        foreach ($exe in $Exes) {
+            $achado = Get-ChildItem $tmp -Recurse -Filter $exe -File | Select-Object -First 1
+            if ($achado) { break }
+        }
+        if (-not $achado) { throw "o zip nao contem $($Exes -join ' nem ')" }
         New-Item -ItemType Directory -Path $Pasta -Force | Out-Null
-        Copy-Item $achado.FullName (Join-Path $Pasta $Exe) -Force
+        Copy-Item $achado.FullName (Join-Path $Pasta $NomeFinal) -Force
     } finally {
         Remove-Item $tmp, $Zip -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
 
+function Receive-Winget([string]$Id) {
+    $dir = Join-Path $env:TEMP ("wg-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    $log = Join-Path $dir 'winget.log'
+    $cmd = "winget download $Id --download-directory `"$dir`" --skip-dependencies --accept-source-agreements --disable-interactivity > `"$log`" 2>&1"
+    & cmd.exe /c $cmd
+    if ($LASTEXITCODE -ne 0) {
+        $txt = if (Test-Path $log) { Get-Content $log -Raw } else { '' }
+        throw "winget nao baixou $Id (codigo $LASTEXITCODE). $txt"
+    }
+    $exe = Get-ChildItem $dir -Filter *.exe -File | Select-Object -First 1
+    if (-not $exe) { throw "winget nao gravou o exe de $Id" }
+    return $exe.FullName
+}
+
+function Garantir([string]$Destino, [scriptblock]$Acao) {
+    if ((Test-Exe $Destino) -and -not $Forcar) {
+        $mb = [math]::Round((Get-Item -LiteralPath $Destino).Length / 1MB, 1)
+        Escrever "  ja esta no pendrive ($mb MB)" 'Green'
+        return
+    }
+    if (Test-Path -LiteralPath $Destino) { Remove-Item -LiteralPath $Destino -Force }
+    & $Acao
+    if (-not (Test-Exe $Destino)) { throw "baixou, mas $Destino nao e um programa valido" }
+    $mb = [math]::Round((Get-Item -LiteralPath $Destino).Length / 1MB, 1)
+    Escrever "  baixado: $Destino ($mb MB)" 'Green'
+}
+
 function Get-CpuZ {
-    $html = (Invoke-WebRequest 'https://www.cpuid.com/softwares/cpu-z.html' -UseBasicParsing).Content
-    $m = [regex]::Match($html, 'https://download\.cpuid\.com/cpu-z/cpu-z_[0-9.]+-en\.zip')
-    if (-not $m.Success) { throw 'link do CPU-Z nao encontrado' }
+    $exeUrl = Get-UrlWinget 'CPUID.CPU-Z'
+    $zipUrl = $exeUrl -replace '\.exe$', '.zip'
     $zip = Join-Path $env:TEMP 'cpu-z.zip'
-    Baixar $m.Value $zip
-    Expandir-Onde $zip (Join-Path $Raiz 'CPU-Z') 'cpuz.exe'
+    Baixar $zipUrl $zip
+    Expandir-Onde $zip (Join-Path $Raiz 'CPU-Z') @('cpuz_x64.exe', 'cpuz.exe') 'cpuz.exe'
 }
 
 function Get-GpuZ {
-    $html = (Invoke-WebRequest 'https://www.techpowerup.com/download/techpowerup-gpu-z/' -UseBasicParsing -Headers @{ 'User-Agent' = 'Ferramentas-IA' }).Content
-    $m = [regex]::Match($html, 'https://[^"''\s]+GPU-Z[^"''\s]+\.exe')
-    if (-not $m.Success) { throw 'link do GPU-Z nao encontrado' }
+    $origem = Receive-Winget 'TechPowerUp.GPU-Z'
     $pasta = Join-Path $Raiz 'GPU-Z'
     New-Item -ItemType Directory -Path $pasta -Force | Out-Null
-    Baixar $m.Value (Join-Path $pasta 'GPU-Z.exe')
+    Copy-Item $origem (Join-Path $pasta 'GPU-Z.exe') -Force
 }
 
 function Get-Crystal {
-    $rel = Invoke-RestMethod 'https://api.github.com/repos/hiromu-y/CrystalDiskInfo/releases/latest' -Headers @{ 'User-Agent' = 'Ferramentas-IA' }
-    $asset = $rel.assets | Where-Object { $_.name -match '\.zip$' -and $_.name -notmatch 'Source' } | Select-Object -First 1
-    if (-not $asset) { throw 'zip do CrystalDiskInfo nao encontrado' }
-    $zip = Join-Path $env:TEMP 'crystal.zip'
-    Baixar $asset.browser_download_url $zip
-    Expandir-Onde $zip (Join-Path $Raiz 'CrystalDiskInfo') 'DiskInfo64.exe'
+    $origem = Receive-Winget 'CrystalDewWorld.CrystalDiskInfo'
+    $pasta = Join-Path $Raiz 'CrystalDiskInfo'
+    New-Item -ItemType Directory -Path $pasta -Force | Out-Null
+    Copy-Item $origem (Join-Path $pasta 'CrystalDiskInfo.exe') -Force
 }
 
 $passos = [ordered]@{
-    WinUtil    = { Garantir (Join-Path $Locais 'WinUtil.ps1') { Baixar 'https://christitus.com/win' (Join-Path $Locais 'WinUtil.ps1') } }
-    Debloat    = { Garantir (Join-Path $Locais 'Win11Debloat.ps1') { Baixar 'https://debloat.raphi.re/' (Join-Path $Locais 'Win11Debloat.ps1') } }
-    DriverDiag = { Garantir (Join-Path $Locais 'DriverDiag.ps1') { Baixar 'https://raw.githubusercontent.com/PatoSemP/DriverDiag/main/bootstrap.ps1' (Join-Path $Locais 'DriverDiag.ps1') } }
-    CPUZ       = { Garantir (Join-Path $Raiz 'CPU-Z\cpuz.exe') { Get-CpuZ } }
-    GPUZ       = { Garantir (Join-Path $Raiz 'GPU-Z\GPU-Z.exe') { Get-GpuZ } }
-    Crystal    = { Garantir (Join-Path $Raiz 'CrystalDiskInfo\DiskInfo64.exe') { Get-Crystal } }
+    CPUZ    = { Garantir (Join-Path $Raiz 'CPU-Z\cpuz.exe') { Get-CpuZ } }
+    GPUZ    = { Garantir (Join-Path $Raiz 'GPU-Z\GPU-Z.exe') { Get-GpuZ } }
+    Crystal = { Garantir (Join-Path $Raiz 'CrystalDiskInfo\CrystalDiskInfo.exe') { Get-Crystal } }
 }
 
 $lista = if ($Item -eq 'Faltando') { @($passos.Keys) } else { @($Item) }

@@ -27,21 +27,26 @@ if ($Tela -eq 'Menu') {
     Write-Host "   v$ver" -ForegroundColor Cyan
     Write-Host '  ------------------------------------------------'
     Write-Host '  ONLINE'
-    Linha '1' 'Chris Titus WinUtil' $(if (Tem 'Ferramentas-IA\locais\WinUtil.ps1') { 'local' } else { 'online' })
-    Linha '2' 'Win11Debloat (menu)' $(if (Tem 'Ferramentas-IA\locais\Win11Debloat.ps1') { 'local' } else { 'online' })
-    Linha '3' 'Debloat Reddit Defaults' $(if (Tem 'Ferramentas-IA\locais\Win11Debloat.ps1') { 'local' } else { 'online' })
+    Linha '1' 'Chris Titus WinUtil' 'online'
+    Linha '2' 'Win11Debloat (menu)' 'online'
+    Linha '3' 'Debloat Reddit Defaults' 'online'
     Linha '4' 'Ativar Windows (MAS)' 'online'
-    Linha '5' 'DriverDiag' $(if (Tem 'Ferramentas-IA\locais\DriverDiag.ps1') { 'local' } else { 'online' })
+    Linha '5' 'DriverDiag' 'online'
     Write-Host ''
     Write-Host '  LOCAIS'
     Linha '6' 'Turbo Rede' $(if (Tem 'Ferramentas-IA\modulos\rede-turbo\Turbo-Rede.ps1') { 'pronto' } else { 'falta' })
     Linha '7' 'Drivers e Saude do PC' $(if (Tem 'Ferramentas-IA\modulos\drivers-saude\Drivers-Saude.ps1') { 'pronto' } else { 'falta' })
     Linha '8' 'Otimizar Notebook' $(if (Tem 'Ferramentas-IA\modulos\otimizar\Otimizar-Notebook.ps1') { 'pronto' } else { 'falta' })
-    $portas = @('CPU-Z\cpuz.exe', 'GPU-Z\GPU-Z.exe', 'CrystalDiskInfo\DiskInfo64.exe') | Where-Object { -not (Tem $_) }
+    $temCrystal = (Tem 'CrystalDiskInfo\CrystalDiskInfo.exe') -or (Tem 'CrystalDiskInfo\DiskInfo64.exe')
+    $faltam = @()
+    if (-not (Tem 'CPU-Z\cpuz.exe')) { $faltam += 'CPU-Z' }
+    if (-not (Tem 'GPU-Z\GPU-Z.exe')) { $faltam += 'GPU-Z' }
+    if (-not $temCrystal) { $faltam += 'Crystal' }
+    $portas = $faltam
     Linha '9' 'Programas portateis' $(if ($portas.Count -eq 0) { 'pronto' } elseif ($portas.Count -eq 3) { 'falta' } else { 'atencao' })
     Linha 'F' 'Ficha do PC' $(if (Tem 'Ferramentas-IA\modulos\info\Info-PC.ps1') { 'pronto' } else { 'falta' })
     Write-Host ''
-    Write-Host '  [B] Baixar o que falta para o pendrive' -ForegroundColor Yellow
+    Write-Host '  [B] Baixar CPU-Z, GPU-Z e CrystalDiskInfo' -ForegroundColor Yellow
     Write-Host '  [0] Sair'
     Write-Host ''
     Write-Host '  verde = pode usar    amarelo = ainda depende da internet    vermelho = falta ou falhou'
@@ -55,7 +60,7 @@ Write-Host '  PROGRAMAS PORTATEIS'
 Write-Host '  ------------------------------------------------'
 Linha '1' 'CPU-Z' $(if (Tem 'CPU-Z\cpuz.exe') { 'pronto' } else { 'falta' })
 Linha '2' 'GPU-Z' $(if (Tem 'GPU-Z\GPU-Z.exe') { 'pronto' } else { 'falta' })
-Linha '3' 'CrystalDiskInfo' $(if (Tem 'CrystalDiskInfo\DiskInfo64.exe') { 'pronto' } else { 'falta' })
+Linha '3' 'CrystalDiskInfo' $(if ((Tem 'CrystalDiskInfo\DiskInfo64.exe') -or (Tem 'CrystalDiskInfo\CrystalDiskInfo.exe')) { 'pronto' } else { 'falta' })
 Write-Host ''
 Write-Host '  [4] Baixar os que faltam' -ForegroundColor Yellow
 Write-Host '  [0] Voltar'
