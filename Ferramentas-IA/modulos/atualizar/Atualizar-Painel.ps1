@@ -26,9 +26,33 @@ if ($Checar -and (Test-Path (Join-Path $Raiz '.git'))) { exit 0 }
 
 function Escrever([string]$Texto, [string]$Cor = 'Gray') { Write-Host $Texto -ForegroundColor $Cor }
 
+function Test-Internet {
+    $placas = @(Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' -and $_.HardwareInterface })
+    if (-not $placas.Count) { return $false }
+    $tcp = New-Object System.Net.Sockets.TcpClient
+    try {
+        $espera = $tcp.BeginConnect('1.1.1.1', 443, $null, $null)
+        if (-not $espera.AsyncWaitHandle.WaitOne(2000)) { return $false }
+        $tcp.EndConnect($espera)
+        return $true
+    } catch {
+        return $false
+    } finally {
+        $tcp.Close()
+    }
+}
+
 try {
     # O painel acabou de fechar; espera o cmd soltar o .bat antes de sobrescrever.
     if ($Relancar) { Start-Sleep -Seconds 2 }
+
+    if (-not (Test-Internet)) {
+        if ($Checar) {
+            Escrever 'Sem internet ou sem placa ativa. O painel abre assim mesmo.' 'Yellow'
+            exit 0
+        }
+        throw 'Sem internet ou sem placa de rede ativa.'
+    }
 
     if (-not $Checar) { Escrever "Verificando atualizacoes em github.com/$Repo ..." 'Cyan' }
     $commit = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/commits/main" -Headers @{ 'User-Agent' = 'Ferramentas-IA' }

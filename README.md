@@ -1,10 +1,10 @@
 # Ferramentas do pendrive (TI)
 
-Versão **1.1.0** (`Ferramentas-IA/versao.txt`).
+Versão **1.1.1** (`Ferramentas-IA/versao.txt`).
 
 Painel de suporte técnico que roda direto do pendrive `FERRAMENTAS`, em qualquer PC com Windows 10 ou 11.
 
-Ao abrir, o painel consulta o GitHub. Se houver commit novo, baixa, aplica e reabre. Sem internet, abre do jeito que está. No clone deste repositório a checagem não sobrescreve os arquivos.
+Ao abrir, o painel olha se existe placa de rede ativa e se a internet responde (teste de 2 segundos). Sem placa ou sem rede, abre na hora e não chama o GitHub. Com rede, consulta o GitHub: se houver commit novo, baixa, aplica e reabre. No clone deste repositório a checagem não sobrescreve os arquivos.
 
 No menu, **verde** é o que já roda dali, **amarelo** ainda depende da internet e **vermelho** falta ou falhou. **[B]** baixa para o pendrive o WinUtil, o Win11Debloat, o DriverDiag, o CPU-Z, o GPU-Z e o CrystalDiskInfo. Também dá para baixar só o item na hora em que for usar.
 
