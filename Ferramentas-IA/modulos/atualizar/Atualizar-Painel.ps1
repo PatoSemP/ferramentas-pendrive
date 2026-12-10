@@ -8,7 +8,8 @@
 #>
 param(
     [switch]$Relancar,
-    [switch]$Forcar
+    [switch]$Forcar,
+    [switch]$Checar
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,8 +18,11 @@ $ProgressPreference = 'SilentlyContinue'
 
 $Repo = 'PatoSemP/ferramentas-pendrive'
 $Raiz = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
-$ArqVersao = Join-Path $Raiz 'Ferramentas-IA\versao.txt'
+$ArqCommit = Join-Path $Raiz 'Ferramentas-IA\commit.txt'
 $Painel = Join-Path $Raiz 'Ferramentas - IA.bat'
+
+# Dentro do clone o painel nao se sobrescreve. No pendrive nao existe .git.
+if ($Checar -and (Test-Path (Join-Path $Raiz '.git'))) { exit 0 }
 
 function Escrever([string]$Texto, [string]$Cor = 'Gray') { Write-Host $Texto -ForegroundColor $Cor }
 
@@ -26,16 +30,21 @@ try {
     # O painel acabou de fechar; espera o cmd soltar o .bat antes de sobrescrever.
     if ($Relancar) { Start-Sleep -Seconds 2 }
 
-    Escrever "Verificando atualizacoes em github.com/$Repo ..." 'Cyan'
+    if (-not $Checar) { Escrever "Verificando atualizacoes em github.com/$Repo ..." 'Cyan' }
     $commit = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/commits/main" -Headers @{ 'User-Agent' = 'Ferramentas-IA' }
     $remota = $commit.sha
-    $local = if (Test-Path $ArqVersao) { (Get-Content $ArqVersao -Raw).Trim() } else { '' }
+    $local = if (Test-Path $ArqCommit) { (Get-Content $ArqCommit -Raw).Trim() } else { '' }
 
-    Escrever "  Versao no pendrive: $(if ($local) { $local.Substring(0, 7) } else { 'desconhecida' })"
-    Escrever "  Versao no GitHub:   $($remota.Substring(0, 7)) - $($commit.commit.message.Split("`n")[0])"
+    if (-not $Checar) {
+        Escrever "  Versao no pendrive: $(if ($local) { $local.Substring(0, 7) } else { 'desconhecida' })"
+        Escrever "  Versao no GitHub:   $($remota.Substring(0, 7)) - $($commit.commit.message.Split("`n")[0])"
+    }
 
     if ($local -eq $remota -and -not $Forcar) {
-        Escrever "`nO painel ja esta atualizado." 'Green'
+        if (-not $Checar) { Escrever "`nO painel ja esta atualizado." 'Green' }
+        if ($Checar) { exit 0 }
+    } elseif ($Checar) {
+        exit 2
     } else {
         $tmp = Join-Path $env:TEMP ("ferramentas-ia-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
         New-Item -ItemType Directory -Path $tmp -Force | Out-Null
@@ -51,11 +60,12 @@ try {
             /XD relatorios logs backups backup-drivers fichas | Out-Null
         if ($LASTEXITCODE -ge 8) { throw "robocopy falhou (codigo $LASTEXITCODE)" }
 
-        Set-Content -Path $ArqVersao -Value $remota -Encoding ASCII
+        Set-Content -Path $ArqCommit -Value $remota -Encoding ASCII
         Remove-Item -Path $tmp -Recurse -Force -ErrorAction SilentlyContinue
         Escrever "`nPainel atualizado para $($remota.Substring(0, 7))." 'Green'
     }
 } catch {
+    if ($Checar) { exit 0 }
     Escrever "`nFalha ao atualizar: $($_.Exception.Message)" 'Red'
     Escrever 'Verifique a internet. Nada foi apagado do pendrive.' 'Yellow'
 }

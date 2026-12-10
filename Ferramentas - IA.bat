@@ -16,37 +16,24 @@ cd /d "%~dp0"
 set "MOD=%~dp0Ferramentas-IA\modulos"
 set "PS=powershell -NoProfile -ExecutionPolicy Bypass -File"
 
-mode con: cols=74 lines=34
-color 0A
+mode con: cols=78 lines=36
+
+echo.
+echo  Verificando atualizacao...
+%PS% "%MOD%\atualizar\Atualizar-Painel.ps1" -Checar
+if errorlevel 2 (
+    echo  Atualizacao encontrada. Baixando e reabrindo...
+    start "Atualizar painel" powershell -NoProfile -ExecutionPolicy Bypass -File "%MOD%\atualizar\Atualizar-Painel.ps1" -Relancar
+    exit
+)
 
 :MENU
 cls
-echo.
-echo  ╔════════════════════════════════════════════════════════════════════╗
-echo  ║ PAINEL DE FERRAMENTAS - TI                                         ║
-echo  ╠════════════════════════════════════════════════════════════════════╣
-echo  ║ ONLINE (precisa de internet)                                       ║
-echo  ║   [1] Chris Titus WinUtil       (GUI / tweaks / apps)              ║
-echo  ║   [2] Win11Debloat (Raphire)    (menu interativo)                  ║
-echo  ║   [3] Debloat Reddit Defaults   (silencioso: tira Xbox, BT ok)     ║
-echo  ║   [4] Ativar Windows (MAS)                                         ║
-echo  ║   [5] DriverDiag                (drivers / Catalog / OEM)          ║
-echo  ║                                                                    ║
-echo  ║ LOCAIS (rodam do pendrive)                                         ║
-echo  ║   [6] Turbo Rede                (download / upload mais rapidos)   ║
-echo  ║   [7] Drivers e Saude do PC     (atualizar / pecas com defeito)    ║
-echo  ║   [8] Otimizar Notebook         (limpeza + plano de energia)       ║
-echo  ║   [9] Programas portateis       (CPU-Z / GPU-Z / CrystalDisk)      ║
-echo  ║   [F] Ficha do PC               (copia dados p/ chamado)           ║
-echo  ║                                                                    ║
-echo  ║   [U] Atualizar este painel pelo GitHub                            ║
-echo  ║   [0] Sair                                                         ║
-echo  ╚════════════════════════════════════════════════════════════════════╝
-echo    Computador: %COMPUTERNAME%
-echo.
-choice /c 123456789F0U /n /m " Selecione uma opcao: "
+%PS% "%MOD%\atualizar\Mostrar-Menu.ps1" -Tela Menu
+choice /c 123456789FB0 /n /m " Selecione uma opcao: "
 set OP=%errorlevel%
-if %OP%==12 goto ATUALIZAR
+if %OP%==12 goto SAIR
+if %OP%==11 goto BAIXAR
 if %OP%==1  goto WINUTILS
 if %OP%==2  goto RAPHIRE_GUI
 if %OP%==3  goto RAPHIRE_NOGUI
@@ -57,7 +44,6 @@ if %OP%==7  goto DRIVERS
 if %OP%==8  goto OTIMIZAR
 if %OP%==9  goto PORTATEIS
 if %OP%==10 goto FICHA
-if %OP%==11 goto SAIR
 goto MENU
 
 :: ------------------------------------------------------------- online
@@ -87,38 +73,96 @@ START "Microsoft Activation Scripts" powershell -NoProfile -ExecutionPolicy Bypa
 call :ABERTO
 goto MENU
 
+:PEGAR
+set "ARQ=%~dp0Ferramentas-IA\locais\%~1"
+if exist "%ARQ%" exit /b 0
+echo.
+echo  Este item ainda nao esta no pendrive.
+echo   [1] Baixar e usar daqui pra frente
+echo   [2] Abrir online so desta vez
+echo   [0] Voltar
+choice /c 120 /n /m " Opcao: "
+if errorlevel 3 exit /b 1
+if errorlevel 2 exit /b 2
+%PS% "%MOD%\atualizar\Baixar-Apps.ps1" -Item %~2
+if errorlevel 1 (
+    echo.
+    echo  Nao baixou. Nada foi apagado.
+    pause
+    exit /b 1
+)
+exit /b 0
+
 :WINUTILS
 cls
+call :PEGAR WinUtil.ps1 WinUtil
+if errorlevel 2 goto WINUTILS_ONLINE
+if errorlevel 1 goto MENU
+START "Chris Titus WinUtil" powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Ferramentas-IA\locais\WinUtil.ps1"
+call :ABERTO
+goto MENU
+
+:WINUTILS_ONLINE
 call :INTERNET || goto MENU
-echo  STATUS: Windows Utility (Chris Titus)
 START "Chris Titus WinUtil" powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://christitus.com/win | iex"
 call :ABERTO
 goto MENU
 
 :RAPHIRE_GUI
 cls
+call :PEGAR Win11Debloat.ps1 Debloat
+if errorlevel 2 goto RAPHIRE_GUI_ONLINE
+if errorlevel 1 goto MENU
+START "Win11Debloat (Raphire)" powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Ferramentas-IA\locais\Win11Debloat.ps1"
+call :ABERTO
+goto MENU
+
+:RAPHIRE_GUI_ONLINE
 call :INTERNET || goto MENU
-echo  STATUS: Win11Debloat (Raphire) - menu interativo
 START "Win11Debloat (Raphire)" powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((irm 'https://debloat.raphi.re/')))"
 call :ABERTO
 goto MENU
 
 :RAPHIRE_NOGUI
 cls
+call :PEGAR Win11Debloat.ps1 Debloat
+if errorlevel 2 goto RAPHIRE_NOGUI_ONLINE
+if errorlevel 1 goto MENU
+echo  Debloat silencioso a partir da copia local.
+START "Debloat Reddit Defaults" powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Ferramentas-IA\locais\Win11Debloat.ps1" -CreateRestorePoint -RunDefaults -RemoveGamingApps -DisableDVR -DisableGameBarIntegration -DisableTelemetry -DisableBing -DisableSuggestions -DisableCopilot -DisableWidgets -Silent
+call :ABERTO
+goto MENU
+
+:RAPHIRE_NOGUI_ONLINE
 call :INTERNET || goto MENU
-echo  STATUS: Debloat Reddit Defaults (Win11Debloat silencioso)
-echo  - Defaults do Raphire + remove Xbox/Game Bar
-echo  - Telemetria, Bing, sugestoes, Copilot, Widgets
+echo  Debloat Reddit Defaults (baixa agora)
 START "Debloat Reddit Defaults" powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((irm 'https://debloat.raphi.re/'))) -CreateRestorePoint -RunDefaults -RemoveGamingApps -DisableDVR -DisableGameBarIntegration -DisableTelemetry -DisableBing -DisableSuggestions -DisableCopilot -DisableWidgets -Silent"
 call :ABERTO
 goto MENU
 
 :DRIVERDIAG
 cls
+call :PEGAR DriverDiag.ps1 DriverDiag
+if errorlevel 2 goto DRIVERDIAG_ONLINE
+if errorlevel 1 goto MENU
+START "DriverDiag" powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Ferramentas-IA\locais\DriverDiag.ps1"
+call :ABERTO
+goto MENU
+
+:DRIVERDIAG_ONLINE
 call :INTERNET || goto MENU
-echo  STATUS: DriverDiag
 START "DriverDiag" powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/PatoSemP/DriverDiag/main/bootstrap.ps1')))"
 call :ABERTO
+goto MENU
+
+:BAIXAR
+cls
+call :INTERNET || goto MENU
+echo  Baixando o que ainda nao esta no pendrive...
+echo.
+%PS% "%MOD%\atualizar\Baixar-Apps.ps1" -Item Faltando
+echo.
+pause
 goto MENU
 
 :: ------------------------------------------------------------- turbo rede
@@ -188,13 +232,6 @@ cls
 %PS% "%MOD%\otimizar\Otimizar-Notebook.ps1"
 goto MENU
 
-:ATUALIZAR
-cls
-call :INTERNET || goto MENU
-:: O painel fecha para que o proprio .bat possa ser sobrescrito; o atualizador reabre no final.
-start "Atualizar painel" powershell -NoProfile -ExecutionPolicy Bypass -File "%MOD%\atualizar\Atualizar-Painel.ps1" -Relancar
-exit
-
 :FICHA
 cls
 %PS% "%MOD%\info\Info-PC.ps1"
@@ -204,21 +241,36 @@ goto MENU
 
 :PORTATEIS
 cls
-echo.
-echo  ===== PROGRAMAS PORTATEIS =====
-echo.
-echo   [1] CPU-Z            (processador, placa-mae, memoria)
-echo   [2] GPU-Z            (placa de video)
-echo   [3] CrystalDiskInfo  (saude SMART dos discos)
-echo   [0] Voltar
-echo.
-choice /c 1230 /n /m " Opcao: "
+%PS% "%MOD%\atualizar\Mostrar-Menu.ps1" -Tela Portateis
+choice /c 12340 /n /m " Opcao: "
 set OP=%errorlevel%
-if %OP%==4 goto MENU
-if %OP%==1 call :ABRIR "%~dp0CPU-Z\cpuz.exe"
-if %OP%==2 call :ABRIR "%~dp0GPU-Z\GPU-Z.exe"
-if %OP%==3 call :ABRIR "%~dp0CrystalDiskInfo\DiskInfo64.exe"
+if %OP%==5 goto MENU
+if %OP%==4 (
+    call :INTERNET || goto PORTATEIS
+    %PS% "%MOD%\atualizar\Baixar-Apps.ps1" -Item Faltando
+    echo.
+    pause
+    goto PORTATEIS
+)
+if %OP%==1 call :ABRIR_OU_BAIXAR "CPU-Z\cpuz.exe" CPUZ
+if %OP%==2 call :ABRIR_OU_BAIXAR "GPU-Z\GPU-Z.exe" GPUZ
+if %OP%==3 call :ABRIR_OU_BAIXAR "CrystalDiskInfo\DiskInfo64.exe" Crystal
 goto PORTATEIS
+
+:ABRIR_OU_BAIXAR
+if exist "%~dp0%~1" (
+    start "" "%~dp0%~1"
+    exit /b
+)
+echo  [!] Ainda nao esta no pendrive.
+echo   [1] Baixar agora
+echo   [0] Voltar
+choice /c 10 /n /m " Opcao: "
+if errorlevel 2 exit /b
+call :INTERNET || exit /b
+%PS% "%MOD%\atualizar\Baixar-Apps.ps1" -Item %~2
+if exist "%~dp0%~1" start "" "%~dp0%~1"
+exit /b
 
 :ABRIR
 if exist "%~1" (

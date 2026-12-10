@@ -20,4 +20,5 @@ config.json
 **/backups/
 **/backup-drivers/
 fichas/
-Ferramentas-IA/versao.txt
+Ferramentas-IA/commit.txt
+Ferramentas-IA/locais/

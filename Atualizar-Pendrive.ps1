@@ -31,10 +31,10 @@ if ($LASTEXITCODE -ge 8) { throw "robocopy falhou (codigo $LASTEXITCODE)" }
 
 $sha = git -C $PSScriptRoot rev-parse HEAD 2>$null
 if ($sha -and -not (git -C $PSScriptRoot status --porcelain)) {
-    Set-Content -Path (Join-Path $Destino 'Ferramentas-IA\versao.txt') -Value $sha -Encoding ASCII
+    Set-Content -Path (Join-Path $Destino 'Ferramentas-IA\commit.txt') -Value $sha -Encoding ASCII
 } else {
-    Write-Host 'Ha alteracoes sem commit: versao do pendrive marcada como desconhecida.' -ForegroundColor Yellow
-    Remove-Item -Path (Join-Path $Destino 'Ferramentas-IA\versao.txt') -ErrorAction SilentlyContinue
+    Write-Host 'Ha alteracoes sem commit: o pendrive vai buscar o GitHub na proxima abertura.' -ForegroundColor Yellow
+    Remove-Item -Path (Join-Path $Destino 'Ferramentas-IA\commit.txt') -ErrorAction SilentlyContinue
 }
 
 Write-Host 'Pendrive atualizado.' -ForegroundColor Green

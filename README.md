@@ -1,6 +1,12 @@
 # Ferramentas do pendrive (TI)
 
+Versão **1.1.0** (`Ferramentas-IA/versao.txt`).
+
 Painel de suporte técnico que roda direto do pendrive `FERRAMENTAS`, em qualquer PC com Windows 10 ou 11.
+
+Ao abrir, o painel consulta o GitHub. Se houver commit novo, baixa, aplica e reabre. Sem internet, abre do jeito que está. No clone deste repositório a checagem não sobrescreve os arquivos.
+
+No menu, **verde** é o que já roda dali, **amarelo** ainda depende da internet e **vermelho** falta ou falhou. **[B]** baixa para o pendrive o WinUtil, o Win11Debloat, o DriverDiag, o CPU-Z, o GPU-Z e o CrystalDiskInfo. Também dá para baixar só o item na hora em que for usar.
 
 ## Estrutura
 
@@ -11,7 +17,7 @@ Ferramentas-IA/modulos/
   drivers-saude/                diagnóstico de hardware e atualização de drivers
   otimizar/                     limpeza e plano de energia para notebook
   info/                         ficha do PC para chamado
-  atualizar/                    baixa a versão mais nova do GitHub (opção [U])
+  atualizar/                    confere o GitHub ao abrir e baixa os apps que faltam
 Atualizar-Pendrive.ps1          copia este repositório para o pendrive
 ```
 
@@ -24,7 +30,7 @@ Os programas portáteis (CPU-Z, GPU-Z, CrystalDiskInfo) e os instaladores ficam 
 3. Faça o commit e o push.
 4. Com o pendrive conectado, rode `.\Atualizar-Pendrive.ps1`.
 
-Outra opção é usar o **[U]** no painel em qualquer PC com internet: ele baixa a versão mais nova do GitHub direto para o pendrive.
+No pendrive, a abertura do painel faz o mesmo download quando o GitHub está à frente.
 
 Nenhum dos dois modos de atualização apaga nada no pendrive. Relatórios, backups e fichas gerados nas máquinas ficam no pendrive, dentro de cada módulo e em `Ferramentas-IA/fichas/`.
 
