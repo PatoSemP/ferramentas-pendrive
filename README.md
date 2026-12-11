@@ -1,12 +1,14 @@
 # Ferramentas do pendrive (TI)
 
-Versão **1.1.2** (`Ferramentas-IA/versao.txt`).
+Versão **1.2.0** (`Ferramentas-IA/versao.txt`).
 
 Painel de suporte técnico que roda direto do pendrive `FERRAMENTAS`, em qualquer PC com Windows 10 ou 11.
 
 Ao abrir, o painel olha se existe placa de rede ativa e se a internet responde (teste de 2 segundos). Sem placa ou sem rede, abre na hora e não chama o GitHub. Com rede, consulta o GitHub: se houver commit novo, baixa, aplica e reabre. No clone deste repositório a checagem não sobrescreve os arquivos.
 
-No menu, **verde** é o que já roda dali, **amarelo** ainda depende da internet e **vermelho** falta ou falhou. WinUtil, Debloat e DriverDiag continuam online: o painel não finge que baixou esses. **[B]** baixa o CPU-Z e o GPU-Z (abrem direto da pasta) e o instalador oficial do CrystalDiskInfo. Só confirma quando o arquivo é um `.exe` de verdade.
+Menu em **duas colunas** (online à esquerda, locais à direita), resumo no topo (ok / atenção / falta) e fundo azul escuro. Fonte 22. Verde = pode usar, amarelo = internet, vermelho = falta. WinUtil, Debloat e DriverDiag continuam online. **[B]** baixa CPU-Z, GPU-Z e CrystalDiskInfo; quando os três já estão no pendrive, o botão vira **Corrigir instalação** (reinstala e atualiza). Download e instalação mostram porcentagem.
+
+O diagnóstico (item 7) ignora erro de pendrive/USB, não trata reset NVMe 129 como falha e, no **diagnóstico final**, não relê os 30 dias de log — atualizar driver não apaga evento antigo.
 
 ## Estrutura
 

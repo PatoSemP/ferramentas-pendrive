@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Diagnostico de drivers e saude de hardware + atualizacao de drivers. Funciona em qualquer PC Windows 10/11.
 
@@ -36,6 +36,8 @@ $ProgressPreference = 'SilentlyContinue'
 $Base = $PSScriptRoot
 $Achados = New-Object System.Collections.Generic.List[object]
 $script:ReiniciarNecessario = $false
+$script:IgnorarLogAntigo = $false
+. (Join-Path $Base '..\atualizar\Aparencia.ps1')
 
 function Escrever([string]$Texto, [string]$Cor = 'Gray') { Write-Host $Texto -ForegroundColor $Cor }
 function Titulo([string]$Texto) { Escrever "`n=== $Texto ===" 'Cyan' }
@@ -108,6 +110,10 @@ function Testar-Dispositivos {
     foreach ($d in $problemas) {
         $cod = [int]$d.ConfigManagerErrorCode
         $nome = if ($d.Name) { $d.Name } else { $d.PNPDeviceID }
+        if ($nome -match 'WAN Miniport|Virtual Ethernet|VPN|Fortinet|Hyper-V|vEthernet|TAP-Windows|VirtualBox|VMware') {
+            Achado 'Dispositivos' 'Info' $nome "Adaptador virtual (codigo $cod) - nao e peca fisica"
+            continue
+        }
         $hwid = @($d.HardwareID) | Select-Object -First 1
         if (-not $hwid) { $hwid = $d.PNPDeviceID }
         $link = 'https://www.catalog.update.microsoft.com/Search.aspx?q=' + [uri]::EscapeDataString(($hwid -replace '\\', ' '))
@@ -183,11 +189,15 @@ function Testar-Discos {
     Titulo 'Discos'
     $discos = @(Tentar { Get-PhysicalDisk -ErrorAction Stop })
     foreach ($d in $discos) {
-        $nome = "$($d.FriendlyName) ($($d.MediaType), $([math]::Round($d.Size / 1GB)) GB)"
-        if ($d.HealthStatus -ne 'Healthy') {
-            Achado 'Disco' 'Critico' $nome "Saude: $($d.HealthStatus) / $($d.OperationalStatus -join ',')" 'Fazer backup imediato e trocar o disco'
-        } else {
+        $bus = [string]$d.BusType
+        if ($bus -match 'USB|SD|File Backed Virtual|1394') { continue }
+        $nome = "$($d.FriendlyName) ($($d.MediaType), $bus, $([math]::Round($d.Size / 1GB)) GB)"
+        if ($d.HealthStatus -eq 'Healthy') {
             Achado 'Disco' 'OK' $nome 'Saude: Healthy'
+        } elseif ($d.HealthStatus -eq 'Unknown') {
+            Achado 'Disco' 'Info' $nome "Saude desconhecida ($($d.OperationalStatus -join ','))"
+        } else {
+            Achado 'Disco' 'Critico' $nome "Saude: $($d.HealthStatus) / $($d.OperationalStatus -join ',')" 'Fazer backup imediato e trocar o disco'
         }
         $r = Tentar { $d | Get-StorageReliabilityCounter -ErrorAction Stop }
         if ($r) {
@@ -225,38 +235,62 @@ function Contar-Eventos([hashtable]$Filtro) {
 }
 
 function Testar-Eventos {
+    if ($script:IgnorarLogAntigo) {
+        Titulo 'Log do sistema'
+        Achado 'Eventos' 'Info' 'Historico' 'O diagnostico final nao relê os 30 dias. Atualizar driver nao apaga evento antigo, por isso o numero repetia em todo PC.'
+        return
+    }
     Titulo "Erros de hardware no log (ultimos $Dias dias)"
     $whea = Contar-Eventos @{ ProviderName = 'Microsoft-Windows-WHEA-Logger' }
-    $controladora = (Contar-Eventos @{ ProviderName = 'Microsoft-Windows-Ntfs'; Id = 55 }) +
-                    (Contar-Eventos @{ ProviderName = 'stornvme', 'storahci', 'iaStorAC', 'iaStorVD'; Id = 129, 9, 11 })
-    $tela = Contar-Eventos @{ ProviderName = 'Microsoft-Windows-WER-SystemErrorReporting'; Id = 1001 }
+    $ntfs = Contar-Eventos @{ ProviderName = 'Microsoft-Windows-Ntfs'; Id = 55 }
+    $resetNvme = Contar-Eventos @{ ProviderName = 'stornvme', 'storahci', 'iaStorAC', 'iaStorVD'; Id = 129 }
+    $storGrave = Contar-Eventos @{ ProviderName = 'stornvme', 'storahci', 'iaStorAC', 'iaStorVD'; Id = 9, 11 }
     $desl = Contar-Eventos @{ ProviderName = 'Microsoft-Windows-Kernel-Power'; Id = 41 }
 
-    if ($whea -ge 10) { Achado 'Eventos' 'Critico' 'Erros de hardware (WHEA)' "$whea ocorrencias" 'Falha de CPU, memoria ou barramento PCIe; testar memoria (mdsched) e verificar superaquecimento' }
-    elseif ($whea -gt 0) { Achado 'Eventos' 'Aviso' 'Erros de hardware (WHEA)' "$whea ocorrencias" 'Acompanhar; rodar teste de memoria (mdsched)' }
+    if ($whea -ge 10) { Achado 'Eventos' 'Critico' 'Erros de hardware (WHEA)' "$whea ocorrencias neste PC" 'Falha de CPU, memoria ou PCIe; testar memoria (mdsched)' }
+    elseif ($whea -gt 0) { Achado 'Eventos' 'Aviso' 'Erros de hardware (WHEA)' "$whea ocorrencias neste PC" 'Acompanhar; rodar teste de memoria (mdsched)' }
 
     $evDisco = @(Tentar { Get-WinEvent -ErrorAction Stop -FilterHashtable @{
         LogName = 'System'; ProviderName = 'disk'; Id = 7, 11, 51, 153; StartTime = (Get-Date).AddDays(-$Dias) } })
     $discos = @(Tentar { Get-Disk -ErrorAction Stop })
+    $errosInternos = 0
     foreach ($g in $evDisco | Group-Object { if ($_.Message -match 'Harddisk(\d+)') { [int]$Matches[1] } else { -1 } }) {
         $num = [int]$g.Name
         $d = $discos | Where-Object { $_.Number -eq $num } | Select-Object -First 1
         $externo = (-not $d) -or $d.BusType -eq 'USB' -or $d.BusType -eq 'SD'
-        $nome = if ($d) { "Disco $num - $($d.FriendlyName) ($($d.BusType))" } elseif ($num -ge 0) { "Disco $num (nao conectado agora)" } else { 'Disco nao identificado' }
-        $det = "$($g.Count) erros de leitura/controlador, ultimo em $($g.Group[0].TimeCreated.ToString('dd/MM HH:mm'))"
+        $ultimo = ($g.Group | Sort-Object TimeCreated -Descending | Select-Object -First 1).TimeCreated
         if ($externo) {
-            Achado 'Eventos' 'Aviso' $nome $det 'Pendrive/HD externo/leitor de cartao com defeito ou porta USB ruim'
-        } elseif ($g.Count -ge 5) {
-            Achado 'Eventos' 'Critico' $nome $det 'Disco interno falhando ou conector ruim; fazer backup imediato'
+            Achado 'Eventos' 'Info' "USB/removivel (disco $num)" "$($g.Count) erros, ultimo $($ultimo.ToString('dd/MM HH:mm')) - nao e o SSD/HD interno. Costuma ser o pendrive ou o leitor de cartao, e se repete em qualquer PC em que ele entra."
+            continue
+        }
+        $errosInternos += $g.Count
+        $nome = "Disco $num - $($d.FriendlyName) ($($d.BusType))"
+        $det = "$($g.Count) erros neste PC, ultimo $($ultimo.ToString('dd/MM HH:mm'))"
+        if ($g.Count -ge 5) {
+            Achado 'Eventos' 'Critico' $nome $det 'Disco interno falhando ou conector ruim; backup imediato'
         } else {
             Achado 'Eventos' 'Aviso' $nome $det 'Rodar chkdsk e acompanhar'
         }
     }
-    if ($controladora -gt 0) { Achado 'Eventos' 'Aviso' 'Controladora de disco / NTFS' "$controladora ocorrencias" 'Rodar chkdsk; verificar driver de armazenamento' }
-    $disco = $evDisco.Count + $controladora
-    if ($tela -gt 0) { Achado 'Eventos' 'Aviso' 'Telas azuis' "$tela ocorrencias" 'Ver dumps em C:\Windows\Minidump; drivers ou memoria' }
-    if ($desl -ge 3) { Achado 'Eventos' 'Aviso' 'Desligamentos inesperados' "$desl ocorrencias" 'Fonte, bateria, superaquecimento ou travamentos' }
-    if (-not ($whea + $disco + $tela) -and $desl -lt 3) { Achado 'Eventos' 'OK' 'Log do sistema' 'Sem erros de hardware relevantes' }
+    if ($ntfs -gt 0) { Achado 'Eventos' 'Aviso' 'NTFS (55)' "$ntfs ocorrencias neste PC" 'Rodar chkdsk' }
+    if ($storGrave -gt 0) { Achado 'Eventos' 'Aviso' 'Controladora de disco' "$storGrave erros 9/11 neste PC" 'Verificar driver de armazenamento' }
+    if ($resetNvme -ge 20) {
+        Achado 'Eventos' 'Aviso' 'Reset NVMe (129)' "$resetNvme timeouts neste PC" 'Comum em NVMe; so vira problema se vier junto com travamento'
+    }
+
+    $telas = @(Tentar { Get-WinEvent -ErrorAction Stop -FilterHashtable @{
+        LogName = 'System'; ProviderName = 'Microsoft-Windows-WER-SystemErrorReporting'; Id = 1001; StartTime = (Get-Date).AddDays(-$Dias) } })
+    $bugcheck = @($telas | Where-Object { $_.Message -match 'bugcheck|0x[0-9A-Fa-f]{8}' })
+    if ($bugcheck.Count) {
+        $ultimo = ($bugcheck | Sort-Object TimeCreated -Descending | Select-Object -First 1).TimeCreated
+        Achado 'Eventos' 'Aviso' 'Tela azul' "$($bugcheck.Count) neste PC, ultima em $($ultimo.ToString('dd/MM/yyyy HH:mm'))" 'Ver C:\Windows\Minidump; nao e o mesmo dump de outro computador'
+    } elseif ($telas.Count) {
+        Achado 'Eventos' 'Info' 'WER 1001' "$($telas.Count) relatorio(s) que nao sao bugcheck"
+    }
+    if ($desl -ge 3) { Achado 'Eventos' 'Aviso' 'Desligamentos inesperados' "$desl neste PC" 'Fonte, bateria, superaquecimento ou travamento' }
+    if (-not ($whea + $errosInternos + $ntfs + $storGrave + $bugcheck.Count) -and $desl -lt 3) {
+        Achado 'Eventos' 'OK' 'Log do sistema' 'Sem erro de hardware interno relevante (USB/pendrive ignorado)'
+    }
 }
 
 function Testar-Temperatura {
@@ -291,14 +325,23 @@ function Instalar-DriversWU {
     $col = New-Object -ComObject Microsoft.Update.UpdateColl
     foreach ($u in $r.Updates) { if (-not $u.EulaAccepted) { $u.AcceptEula() }; [void]$col.Add($u) }
 
-    Escrever "  Baixando $($col.Count) driver(s)..." 'Yellow'
-    $dl = $r.Sessao.CreateUpdateDownloader(); $dl.Updates = $col; [void]$dl.Download()
+    $n = $col.Count
+    Escrever "  Baixando $n driver(s) do Windows Update..." 'Yellow'
+    for ($i = 0; $i -lt $n; $i++) {
+        $um = New-Object -ComObject Microsoft.Update.UpdateColl
+        [void]$um.Add($col.Item($i))
+        Write-Barra ([int](100 * $i / [math]::Max($n, 1))) "download $($i+1)/$n  $($col.Item($i).Title)"
+        $dl = $r.Sessao.CreateUpdateDownloader(); $dl.Updates = $um; [void]$dl.Download()
+    }
+    Write-Barra 100 "download $n/$n concluido"
 
     Escrever '  Instalando...' 'Yellow'
     $inst = $r.Sessao.CreateUpdateInstaller(); $inst.Updates = $col
+    Write-Barra 50 "instalacao Windows Update"
     $res = $inst.Install()
+    Write-Barra 100 'instalacao Windows Update'
     $textos = @{ 2 = 'OK'; 3 = 'OK com avisos'; 4 = 'FALHOU'; 5 = 'Abortado' }
-    for ($i = 0; $i -lt $col.Count; $i++) {
+    for ($i = 0; $i -lt $n; $i++) {
         $rc = $res.GetUpdateResult($i).ResultCode
         $cor = if ($rc -le 3) { 'Green' } else { 'Red' }
         Escrever ("  [{0}] {1}" -f $textos[[int]$rc], $col.Item($i).Title) $cor
@@ -461,10 +504,11 @@ tr.OK td:first-child{background:#d6f0d6}
         ($cab -join '') + '<h3>Achados</h3>' + ($tab -join ''))
     $html | Set-Content -Path $arq -Encoding UTF8
 
-    $crit = @($Achados | Where-Object Severidade -eq 'Critico').Count
-    $avis = @($Achados | Where-Object Severidade -eq 'Aviso').Count
-    Titulo 'Resumo'
-    Escrever "  Criticos: $crit   Avisos: $avis" $(if ($crit) { 'Red' } elseif ($avis) { 'Yellow' } else { 'Green' })
+    $crit = @($Achados | Where-Object Severidade -eq 'Critico')
+    $avis = @($Achados | Where-Object Severidade -eq 'Aviso')
+    Titulo "Resumo deste PC ($($Maq.Nome))"
+    Escrever "  Criticos: $($crit.Count)   Avisos: $($avis.Count)" $(if ($crit.Count) { 'Red' } elseif ($avis.Count) { 'Yellow' } else { 'Green' })
+    foreach ($a in ($crit + $avis)) { Escrever "    - $($a.Item): $($a.Detalhe)" $(if ($a.Severidade -eq 'Critico') { 'Red' } else { 'Yellow' }) }
     Escrever "  Relatorio: $arq" 'Cyan'
 }
 
@@ -490,12 +534,17 @@ try {
         'InstalarLocal' { Rodar-InstalarLocal }
         'Backup'        { Rodar-Backup }
         'Completo'      {
+            Write-Barra 5 'diagnostico inicial'
             Rodar-Diagnostico $maq
+            Write-Barra 40 'atualizando drivers'
             Rodar-Atualizar $maq
             $Achados.Clear()
-            Titulo 'Diagnostico final'
+            Titulo 'Diagnostico final (estado atual deste PC)'
+            $script:IgnorarLogAntigo = $true
             $SemWindowsUpdate = $true
+            Write-Barra 80 'diagnostico final'
             Rodar-Diagnostico $maq
+            Write-Barra 100 'completo'
         }
     }
     Salvar-Relatorio $maq

@@ -15,6 +15,7 @@ $ProgressPreference = 'SilentlyContinue'
 
 $Raiz = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36'
+. (Join-Path $PSScriptRoot 'Aparencia.ps1')
 
 function Escrever([string]$Texto, [string]$Cor = 'Gray') { Write-Host $Texto -ForegroundColor $Cor }
 
@@ -40,10 +41,26 @@ function Get-UrlWinget([string]$Id) {
 
 function Baixar([string]$Url, [string]$Destino) {
     Escrever "  $Url" 'DarkGray'
-    Invoke-WebRequest -Uri $Url -OutFile $Destino -UseBasicParsing -Headers @{
-        'User-Agent' = $ua
-        'Referer'    = 'https://www.techpowerup.com/'
-    }
+    $req = [System.Net.HttpWebRequest]::Create($Url)
+    $req.UserAgent = $ua
+    $req.AllowAutoRedirect = $true
+    $resp = $req.GetResponse()
+    try {
+        $total = $resp.ContentLength
+        $entrada = $resp.GetResponseStream()
+        $saida = [System.IO.File]::Create($Destino)
+        try {
+            $buf = New-Object byte[] 65536
+            $lido = [int64]0
+            while (($n = $entrada.Read($buf, 0, $buf.Length)) -gt 0) {
+                $saida.Write($buf, 0, $n)
+                $lido += $n
+                $pct = if ($total -gt 0) { [int](100 * $lido / $total) } else { 0 }
+                Write-Barra $pct ("download {0:N1} MB" -f ($lido / 1MB))
+            }
+            Write-Barra 100 ("download {0:N1} MB" -f ($lido / 1MB))
+        } finally { $saida.Close(); $entrada.Close() }
+    } finally { $resp.Close() }
     $item = Get-Item -LiteralPath $Destino
     if ($item.Length -lt 100KB) { throw "arquivo pequeno demais ($($item.Length) bytes), nao e o programa" }
 }
@@ -70,8 +87,10 @@ function Receive-Winget([string]$Id) {
     $dir = Join-Path $env:TEMP ("wg-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
     $log = Join-Path $dir 'winget.log'
+    Write-Barra 15 "winget baixando $Id"
     $cmd = "winget download $Id --download-directory `"$dir`" --skip-dependencies --accept-source-agreements --disable-interactivity > `"$log`" 2>&1"
     & cmd.exe /c $cmd
+    Write-Barra 90 "winget $Id"
     if ($LASTEXITCODE -ne 0) {
         $txt = if (Test-Path $log) { Get-Content $log -Raw } else { '' }
         throw "winget nao baixou $Id (codigo $LASTEXITCODE). $txt"
@@ -122,14 +141,30 @@ $passos = [ordered]@{
     Crystal = { Garantir (Join-Path $Raiz 'CrystalDiskInfo\CrystalDiskInfo.exe') { Get-Crystal } }
 }
 
+$destinos = @{
+    CPUZ    = Join-Path $Raiz 'CPU-Z\cpuz.exe'
+    GPUZ    = Join-Path $Raiz 'GPU-Z\GPU-Z.exe'
+    Crystal = Join-Path $Raiz 'CrystalDiskInfo\CrystalDiskInfo.exe'
+}
 $lista = if ($Item -eq 'Faltando') { @($passos.Keys) } else { @($Item) }
+$jaTemTudo = ($destinos.Values | Where-Object { -not (Test-Exe $_) }).Count -eq 0
+if ($Item -eq 'Faltando' -and $jaTemTudo) {
+    $Forcar = $true
+    Escrever 'Os tres ja estao no pendrive. Reinstalando e atualizando...' 'Yellow'
+}
+
 $falhas = @()
+$feito = 0
 foreach ($nome in $lista) {
+    $pct = [int](100 * $feito / $lista.Count)
+    Write-Barra $pct "etapa $($feito+1)/$($lista.Count)  $nome"
     Escrever $nome 'Cyan'
     try { & $passos[$nome] } catch {
         Escrever "  falhou: $($_.Exception.Message)" 'Red'
         $falhas += $nome
     }
+    $feito++
 }
+Write-Barra 100 ("{0}/$($lista.Count) etapas" -f ($lista.Count - $falhas.Count))
 if ($falhas.Count) { exit 1 }
 exit 0

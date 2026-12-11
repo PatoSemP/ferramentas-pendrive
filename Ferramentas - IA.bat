@@ -16,7 +16,8 @@ cd /d "%~dp0"
 set "MOD=%~dp0Ferramentas-IA\modulos"
 set "PS=powershell -NoProfile -ExecutionPolicy Bypass -File"
 
-mode con: cols=78 lines=36
+color 1F
+mode con: cols=118 lines=36
 
 echo.
 echo  Verificando atualizacao...
@@ -108,7 +109,7 @@ goto MENU
 :BAIXAR
 cls
 call :INTERNET || goto MENU
-echo  Baixando CPU-Z, GPU-Z e CrystalDiskInfo para o pendrive...
+echo  Baixando ou corrigindo CPU-Z, GPU-Z e CrystalDiskInfo...
 echo.
 %PS% "%MOD%\atualizar\Baixar-Apps.ps1" -Item Faltando
 echo.
@@ -241,7 +242,7 @@ exit /b
 
 :SAIR
 cls
-color 0F
+color 07
 echo.
 echo  Fechando o painel de suporte...
 timeout /t 2 >nul
