@@ -53,6 +53,10 @@ function Baixar([string]$Url, [string]$Destino) {
             $buf = New-Object byte[] 65536
             $lido = [int64]0
             while (($n = $entrada.Read($buf, 0, $buf.Length)) -gt 0) {
+                if (Test-TeclaCancelar) {
+                    $script:Cancelado = $true
+                    throw 'cancelado pelo usuario'
+                }
                 $saida.Write($buf, 0, $n)
                 $lido += $n
                 $pct = if ($total -gt 0) { [int](100 * $lido / $total) } else { 0 }
@@ -87,13 +91,15 @@ function Receive-Winget([string]$Id) {
     $dir = Join-Path $env:TEMP ("wg-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
     $log = Join-Path $dir 'winget.log'
-    Write-Barra 15 "winget baixando $Id"
-    $cmd = "winget download $Id --download-directory `"$dir`" --skip-dependencies --accept-source-agreements --disable-interactivity > `"$log`" 2>&1"
-    & cmd.exe /c $cmd
-    Write-Barra 90 "winget $Id"
-    if ($LASTEXITCODE -ne 0) {
+    $winget = (Get-Command winget).Source
+    $codigo = Wait-ProcessoBarra -Arquivo $winget -Argumentos @(
+        'download', $Id, '--download-directory', $dir,
+        '--skip-dependencies', '--accept-source-agreements', '--disable-interactivity'
+    ) -Texto "winget baixando $Id"
+    if ($codigo -eq -2) { throw 'cancelado pelo usuario' }
+    if ($codigo -ne 0) {
         $txt = if (Test-Path $log) { Get-Content $log -Raw } else { '' }
-        throw "winget nao baixou $Id (codigo $LASTEXITCODE). $txt"
+        throw "winget nao baixou $Id (codigo $codigo). $txt"
     }
     $exe = Get-ChildItem $dir -Filter *.exe -File | Select-Object -First 1
     if (-not $exe) { throw "winget nao gravou o exe de $Id" }
@@ -156,10 +162,15 @@ if ($Item -eq 'Faltando' -and $jaTemTudo) {
 $falhas = @()
 $feito = 0
 foreach ($nome in $lista) {
+    if ($script:Cancelado) { break }
     $pct = [int](100 * $feito / $lista.Count)
     Write-Barra $pct "etapa $($feito+1)/$($lista.Count)  $nome"
     Escrever $nome 'Cyan'
     try { & $passos[$nome] } catch {
+        if ("$($_.Exception.Message)" -match 'cancelado') {
+            Escrever '  Cancelado.' 'Yellow'
+            break
+        }
         Escrever "  falhou: $($_.Exception.Message)" 'Red'
         $falhas += $nome
     }

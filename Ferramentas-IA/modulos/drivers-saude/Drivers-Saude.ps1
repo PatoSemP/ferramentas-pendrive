@@ -340,8 +340,9 @@ function Instalar-DriversWU {
     foreach ($u in $r.Updates) { if (-not $u.EulaAccepted) { $u.AcceptEula() }; [void]$col.Add($u) }
 
     $n = $col.Count
-    Escrever "  Baixando $n driver(s) do Windows Update..." 'Yellow'
+    Escrever "  Baixando $n driver(s) do Windows Update...  [C] cancelar" 'Yellow'
     for ($i = 0; $i -lt $n; $i++) {
+        Confirm-NaoCancelado
         $um = New-Object -ComObject Microsoft.Update.UpdateColl
         [void]$um.Add($col.Item($i))
         Write-Barra ([int](100 * $i / [math]::Max($n, 1))) "download $($i+1)/$n  $($col.Item($i).Title)"
@@ -349,28 +350,36 @@ function Instalar-DriversWU {
     }
     Write-Barra 100 "download $n/$n concluido"
 
-    Escrever '  Instalando...' 'Yellow'
-    $inst = $r.Sessao.CreateUpdateInstaller(); $inst.Updates = $col
-    Write-Barra 50 "instalacao Windows Update"
-    $res = $inst.Install()
-    Write-Barra 100 'instalacao Windows Update'
+    Escrever '  Instalando...  [C] cancelar' 'Yellow'
     $textos = @{ 2 = 'OK'; 3 = 'OK com avisos'; 4 = 'FALHOU'; 5 = 'Abortado' }
     for ($i = 0; $i -lt $n; $i++) {
-        $rc = $res.GetUpdateResult($i).ResultCode
+        Confirm-NaoCancelado
+        $um = New-Object -ComObject Microsoft.Update.UpdateColl
+        [void]$um.Add($col.Item($i))
+        Write-Barra ([int](100 * $i / [math]::Max($n, 1))) "instalacao $($i+1)/$n"
+        $inst = $r.Sessao.CreateUpdateInstaller(); $inst.Updates = $um
+        $res = $inst.Install()
+        $rc = $res.GetUpdateResult(0).ResultCode
         $cor = if ($rc -le 3) { 'Green' } else { 'Red' }
         Escrever ("  [{0}] {1}" -f $textos[[int]$rc], $col.Item($i).Title) $cor
+        if ($res.RebootRequired) { $script:ReiniciarNecessario = $true }
     }
-    if ($res.RebootRequired) { $script:ReiniciarNecessario = $true }
+    Write-Barra 100 'instalacao Windows Update'
 }
 
 # ---------------------------------------------------------------- Fabricante
 
 function Instalar-Winget([string[]]$Ids) {
-    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { Escrever '  winget indisponivel nesta maquina.' 'Red'; return $false }
+    $winget = Get-Command winget -ErrorAction SilentlyContinue
+    if (-not $winget) { Escrever '  winget indisponivel nesta maquina.' 'Red'; return $false }
     foreach ($id in $Ids) {
         Escrever "  Instalando $id via winget..." 'Yellow'
-        winget install --id $id -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity | Out-Null
-        if ($LASTEXITCODE -eq 0 -or $LASTEXITCODE -eq -1978335189) { return $true }   # -1978335189 = ja instalado
+        $codigo = Wait-ProcessoBarra -Arquivo $winget.Source -Argumentos @(
+            'install', '--id', $id, '-e', '--silent',
+            '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity'
+        ) -Texto "instalando $id"
+        if ($codigo -eq -2) { throw 'cancelado pelo usuario' }
+        if ($codigo -eq 0 -or $codigo -eq -1978335189) { return $true }   # -1978335189 = ja instalado
     }
     return $false
 }
@@ -392,13 +401,16 @@ function Atualizar-Fabricante($Maq) {
             $exe = Achar-Exe $caminhos 'dcu-cli.exe'
             if (-not $exe -and (Instalar-Winget 'Dell.CommandUpdate.Universal', 'Dell.CommandUpdate')) { $exe = Achar-Exe $caminhos 'dcu-cli.exe' }
             if (-not $exe) { Escrever '  Dell Command Update nao disponivel.' 'Red'; return }
-            & $exe /applyUpdates -updateType=driver -reboot=disable -silent | Out-Host
-            switch ($LASTEXITCODE) {
+            $codigo = Wait-ProcessoBarra -Arquivo $exe -Argumentos @(
+                '/applyUpdates', '-updateType=driver', '-reboot=disable', '-silent'
+            ) -Texto 'Dell Command Update'
+            if ($codigo -eq -2) { throw 'cancelado pelo usuario' }
+            switch ($codigo) {
                 0 { Escrever '  Drivers Dell aplicados.' 'Green' }
                 1 { Escrever '  Drivers Dell aplicados (reinicio necessario).' 'Green'; $script:ReiniciarNecessario = $true }
                 5 { Escrever '  Ha um reinicio pendente; reinicie e rode de novo.' 'Yellow'; $script:ReiniciarNecessario = $true }
                 500 { Escrever '  Nenhuma atualizacao Dell pendente.' 'Green' }
-                default { Escrever "  Dell Command Update retornou codigo $LASTEXITCODE." 'Yellow' }
+                default { Escrever "  Dell Command Update retornou codigo $codigo." 'Yellow' }
             }
         }
         'Lenovo' {
@@ -410,7 +422,8 @@ function Atualizar-Fabricante($Maq) {
             $chave = 'HKLM:\SOFTWARE\Policies\Lenovo\System Update\UserSettings\General'
             New-Item -Path $chave -Force | Out-Null
             Set-ItemProperty -Path $chave -Name AdminCommandLine -Value $argumentos
-            Start-Process -FilePath $exe -ArgumentList $argumentos -Wait
+            $codigo = Wait-ProcessoBarra -Arquivo $exe -Argumentos $argumentos -Texto 'Lenovo System Update'
+            if ($codigo -eq -2) { throw 'cancelado pelo usuario' }
             Escrever '  Lenovo System Update concluido.' 'Green'
             $script:ReiniciarNecessario = $true
         }
@@ -421,12 +434,13 @@ function Atualizar-Fabricante($Maq) {
             if (-not $exe) { Escrever '  HP Image Assistant nao disponivel.' 'Red'; return }
             $pastaHP = Join-Path $env:TEMP 'HPIA'
             $argumentos = "/Operation:Analyze /Action:Install /Category:Drivers /Selection:All /Silent /Noninteractive /ReportFolder:`"$pastaHP\Relatorio`" /SoftpaqDownloadFolder:`"$pastaHP\Softpaqs`""
-            $p = Start-Process -FilePath $exe -ArgumentList $argumentos -Wait -PassThru
-            switch ($p.ExitCode) {
+            $codigo = Wait-ProcessoBarra -Arquivo $exe -Argumentos $argumentos -Texto 'HP Image Assistant'
+            if ($codigo -eq -2) { throw 'cancelado pelo usuario' }
+            switch ($codigo) {
                 0 { Escrever '  Drivers HP aplicados.' 'Green' }
                 256 { Escrever '  Nenhuma atualizacao HP pendente.' 'Green' }
                 3010 { Escrever '  Drivers HP aplicados (reinicio necessario).' 'Green'; $script:ReiniciarNecessario = $true }
-                default { Escrever "  HP Image Assistant retornou codigo $($p.ExitCode). Relatorio em $pastaHP\Relatorio" 'Yellow' }
+                default { Escrever "  HP Image Assistant retornou codigo $codigo. Relatorio em $pastaHP\Relatorio" 'Yellow' }
             }
         }
         default {
@@ -550,8 +564,10 @@ try {
         'Completo'      {
             Write-Barra 5 'diagnostico inicial'
             Rodar-Diagnostico $maq
+            Confirm-NaoCancelado
             Write-Barra 40 'atualizando drivers'
             Rodar-Atualizar $maq
+            Confirm-NaoCancelado
             $Achados.Clear()
             Titulo 'Diagnostico final (estado atual deste PC)'
             $script:IgnorarLogAntigo = $true
@@ -563,6 +579,10 @@ try {
     }
     Salvar-Relatorio $maq
     if ($script:ReiniciarNecessario) { Escrever "`n  REINICIE o computador para concluir a instalacao dos drivers." 'Magenta' }
+} catch {
+    if ("$($_.Exception.Message)" -match 'cancelado') {
+        Escrever "`n  Cancelado. Volte ao menu." 'Yellow'
+    } else { throw }
 } finally {
     Stop-Transcript | Out-Null
 }

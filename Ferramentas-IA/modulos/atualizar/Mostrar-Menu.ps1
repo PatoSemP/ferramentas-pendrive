@@ -81,7 +81,6 @@ if ($Tela -eq 'Menu') {
     $nOk = @($todos | Where-Object Estado -eq 'pronto').Count
     $nAten = @($todos | Where-Object { $_.Estado -in 'online', 'atencao' }).Count
     $nFalta = @($todos | Where-Object Estado -eq 'falta').Count
-    $acao = @($todos | Where-Object Estado -ne 'pronto' | ForEach-Object { '[{0}] {1}' -f $_.Tecla, $_.Nome })
 
     Write-Host ''
     Write-Host ('  ┌' + ('─' * 69) + '┐') -ForegroundColor Gray
@@ -101,8 +100,6 @@ if ($Tela -eq 'Menu') {
         LinhaDupla $e $d
     }
     Write-Host ('  ├' + ('─' * 34) + '┴' + ('─' * 34) + '┤') -ForegroundColor Gray
-    $txtAcao = if ($acao.Count) { 'Acao: ' + ($acao -join ' · ') } else { 'Acao: nada pendente' }
-    LinhaCaixa $txtAcao
     if ($tudoBaixado) { LinhaCaixa '[B] Corrigir instalacao (reinstala e atualiza)          [0] Sair' }
     else { LinhaCaixa '[B] Baixar CPU-Z, GPU-Z e CrystalDiskInfo               [0] Sair' }
     Write-Host ('  └' + ('─' * 69) + '┘') -ForegroundColor Gray
