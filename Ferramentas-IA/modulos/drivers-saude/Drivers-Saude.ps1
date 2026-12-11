@@ -56,7 +56,7 @@ function Testar-Admin {
     return $id.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
-function Tentar([scriptblock]$Bloco) { try { & $Bloco } catch { $null } }
+function Tentar([scriptblock]$Bloco) { try { & $Bloco } catch { } }
 
 # ---------------------------------------------------------------- Maquina
 
@@ -187,7 +187,7 @@ function Testar-Bateria($Maq) {
 
 function Testar-Discos {
     Titulo 'Discos'
-    $discos = @(Tentar { Get-PhysicalDisk -ErrorAction Stop })
+    $discos = @(Tentar { Get-PhysicalDisk -ErrorAction Stop } | Where-Object { $_ })
     foreach ($d in $discos) {
         $bus = [string]$d.BusType
         if ($bus -match 'USB|SD|File Backed Virtual|1394') { continue }
@@ -231,7 +231,11 @@ function Testar-Memoria($Maq) {
 function Contar-Eventos([hashtable]$Filtro) {
     $Filtro.LogName = 'System'
     $Filtro.StartTime = (Get-Date).AddDays(-$Dias)
-    @(Tentar { Get-WinEvent -FilterHashtable $Filtro -ErrorAction Stop }).Count
+    try {
+        return @(Get-WinEvent -FilterHashtable $Filtro -ErrorAction Stop).Count
+    } catch {
+        return 0
+    }
 }
 
 function Testar-Eventos {
@@ -250,9 +254,14 @@ function Testar-Eventos {
     if ($whea -ge 10) { Achado 'Eventos' 'Critico' 'Erros de hardware (WHEA)' "$whea ocorrencias neste PC" 'Falha de CPU, memoria ou PCIe; testar memoria (mdsched)' }
     elseif ($whea -gt 0) { Achado 'Eventos' 'Aviso' 'Erros de hardware (WHEA)' "$whea ocorrencias neste PC" 'Acompanhar; rodar teste de memoria (mdsched)' }
 
-    $evDisco = @(Tentar { Get-WinEvent -ErrorAction Stop -FilterHashtable @{
-        LogName = 'System'; ProviderName = 'disk'; Id = 7, 11, 51, 153; StartTime = (Get-Date).AddDays(-$Dias) } })
-    $discos = @(Tentar { Get-Disk -ErrorAction Stop })
+    $evDisco = @()
+    try {
+        $evDisco = @(Get-WinEvent -ErrorAction Stop -FilterHashtable @{
+            LogName = 'System'; ProviderName = 'disk'; Id = 7, 11, 51, 153; StartTime = (Get-Date).AddDays(-$Dias)
+        })
+    } catch { }
+    $evDisco = @($evDisco | Where-Object { $_ })
+    $discos = @(Tentar { Get-Disk -ErrorAction Stop } | Where-Object { $_ })
     $errosInternos = 0
     foreach ($g in $evDisco | Group-Object { if ($_.Message -match 'Harddisk(\d+)') { [int]$Matches[1] } else { -1 } }) {
         $num = [int]$g.Name
@@ -278,8 +287,13 @@ function Testar-Eventos {
         Achado 'Eventos' 'Aviso' 'Reset NVMe (129)' "$resetNvme timeouts neste PC" 'Comum em NVMe; so vira problema se vier junto com travamento'
     }
 
-    $telas = @(Tentar { Get-WinEvent -ErrorAction Stop -FilterHashtable @{
-        LogName = 'System'; ProviderName = 'Microsoft-Windows-WER-SystemErrorReporting'; Id = 1001; StartTime = (Get-Date).AddDays(-$Dias) } })
+    $telas = @()
+    try {
+        $telas = @(Get-WinEvent -ErrorAction Stop -FilterHashtable @{
+            LogName = 'System'; ProviderName = 'Microsoft-Windows-WER-SystemErrorReporting'; Id = 1001; StartTime = (Get-Date).AddDays(-$Dias)
+        })
+    } catch { }
+    $telas = @($telas | Where-Object { $_ })
     $bugcheck = @($telas | Where-Object { $_.Message -match 'bugcheck|0x[0-9A-Fa-f]{8}' })
     if ($bugcheck.Count) {
         $ultimo = ($bugcheck | Sort-Object TimeCreated -Descending | Select-Object -First 1).TimeCreated
