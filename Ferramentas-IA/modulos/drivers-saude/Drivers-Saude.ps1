@@ -39,8 +39,14 @@ $script:ReiniciarNecessario = $false
 $script:IgnorarLogAntigo = $false
 . (Join-Path $Base '..\atualizar\Aparencia.ps1')
 
-function Escrever([string]$Texto, [string]$Cor = 'Gray') { Write-Host $Texto -ForegroundColor $Cor }
-function Titulo([string]$Texto) { Escrever "`n=== $Texto ===" 'Cyan' }
+function Cortar([string]$Texto, [int]$Max = 92) {
+    if (-not $Texto) { return '' }
+    if ($Texto.Length -le $Max) { return $Texto }
+    return $Texto.Substring(0, $Max - 1) + '.'
+}
+
+function Escrever([string]$Texto, [string]$Cor = 'Gray') { Write-Host (Cortar $Texto 108) -ForegroundColor $Cor }
+function Titulo([string]$Texto) { Write-Host ''; Escrever "=== $Texto ===" 'Cyan' }
 
 function Achado([string]$Categoria, [ValidateSet('OK', 'Info', 'Aviso', 'Critico')][string]$Severidade,
                 [string]$Item, [string]$Detalhe, [string]$Recomendacao = '') {
@@ -48,7 +54,7 @@ function Achado([string]$Categoria, [ValidateSet('OK', 'Info', 'Aviso', 'Critico
         Severidade = $Severidade; Categoria = $Categoria; Item = $Item; Detalhe = $Detalhe; Recomendacao = $Recomendacao
     })
     $cor = @{ OK = 'Green'; Info = 'Gray'; Aviso = 'Yellow'; Critico = 'Red' }[$Severidade]
-    Escrever ("  [{0}] {1}: {2}" -f $Severidade.ToUpper(), $Item, $Detalhe) $cor
+    Escrever ("  [{0}] {1}: {2}" -f $Severidade.ToUpper(), (Cortar $Item 40), (Cortar $Detalhe 55)) $cor
 }
 
 function Testar-Admin {
@@ -119,13 +125,15 @@ function Testar-Dispositivos {
         $link = 'https://www.catalog.update.microsoft.com/Search.aspx?q=' + [uri]::EscapeDataString(($hwid -replace '\\', ' '))
         if ($cod -eq 22) {
             Achado 'Dispositivos' 'Info' $nome 'Desativado manualmente' 'Reative no Gerenciador de Dispositivos se for necessario'
+        } elseif ($cod -eq 14) {
+            Achado 'Dispositivos' 'Info' $nome 'Reinicio pendente (codigo 14)' 'Reinicie o PC para concluir a atualizacao de firmware/driver'
         } elseif ($CodigosDriver.ContainsKey($cod)) {
-            Achado 'Dispositivos' 'Aviso' $nome "$($CodigosDriver[$cod]) (codigo $cod) - $hwid" "Rodar Atualizar; se persistir, buscar o ID no catalogo: $link"
+            Achado 'Dispositivos' 'Aviso' $nome "$($CodigosDriver[$cod]) (codigo $cod)" "Rodar Atualizar; se persistir, catalogo: $link"
         } elseif ($cod -eq 43 -or $cod -eq 41 -or $cod -eq 24 -or $cod -eq 10) {
-            Achado 'Hardware' 'Critico' $nome "$($CodigosHardware[$cod]) (codigo $cod) - $hwid" 'Reinstalar o driver; se persistir, peca com defeito, mal encaixada ou cabo/porta ruim'
+            Achado 'Hardware' 'Critico' $nome "$($CodigosHardware[$cod]) (codigo $cod)" 'Reinstalar o driver; se persistir, peca com defeito, mal encaixada ou cabo/porta ruim'
         } else {
             $desc = if ($CodigosHardware.ContainsKey($cod)) { $CodigosHardware[$cod] } else { 'Erro' }
-            Achado 'Dispositivos' 'Aviso' $nome "$desc (codigo $cod) - $hwid" "Reiniciar e rodar Atualizar. Catalogo: $link"
+            Achado 'Dispositivos' 'Aviso' $nome "$desc (codigo $cod)" "Reiniciar e rodar Atualizar. Catalogo: $link"
         }
     }
     if (-not $problemas.Count) { Achado 'Dispositivos' 'OK' 'Gerenciador de Dispositivos' 'Nenhum dispositivo com erro' }
@@ -239,11 +247,7 @@ function Contar-Eventos([hashtable]$Filtro) {
 }
 
 function Testar-Eventos {
-    if ($script:IgnorarLogAntigo) {
-        Titulo 'Log do sistema'
-        Achado 'Eventos' 'Info' 'Historico' 'O diagnostico final nao relê os 30 dias. Atualizar driver nao apaga evento antigo, por isso o numero repetia em todo PC.'
-        return
-    }
+    if ($script:IgnorarLogAntigo) { return }
     Titulo "Erros de hardware no log (ultimos $Dias dias)"
     $whea = Contar-Eventos @{ ProviderName = 'Microsoft-Windows-WHEA-Logger' }
     $ntfs = Contar-Eventos @{ ProviderName = 'Microsoft-Windows-Ntfs'; Id = 55 }
@@ -537,7 +541,7 @@ tr.OK td:first-child{background:#d6f0d6}
     Titulo "Resumo deste PC ($($Maq.Nome))"
     Escrever "  Criticos: $($crit.Count)   Avisos: $($avis.Count)" $(if ($crit.Count) { 'Red' } elseif ($avis.Count) { 'Yellow' } else { 'Green' })
     foreach ($a in ($crit + $avis)) { Escrever "    - $($a.Item): $($a.Detalhe)" $(if ($a.Severidade -eq 'Critico') { 'Red' } else { 'Yellow' }) }
-    Escrever "  Relatorio: $arq" 'Cyan'
+    Escrever ("  Relatorio: {0}" -f (Split-Path $arq -Leaf)) 'Cyan'
 }
 
 # ---------------------------------------------------------------- Inicio
@@ -572,9 +576,8 @@ try {
             Titulo 'Diagnostico final (estado atual deste PC)'
             $script:IgnorarLogAntigo = $true
             $SemWindowsUpdate = $true
-            Write-Barra 80 'diagnostico final'
+            Fim-Barra
             Rodar-Diagnostico $maq
-            Write-Barra 100 'completo'
         }
     }
     Salvar-Relatorio $maq

@@ -1,6 +1,6 @@
 # Ferramentas do pendrive (TI)
 
-Versão **1.2.2** (`Ferramentas-IA/versao.txt`).
+Versão **1.2.3** (`Ferramentas-IA/versao.txt`).
 
 Painel de suporte técnico que roda direto do pendrive `FERRAMENTAS`, em qualquer PC com Windows 10 ou 11.
 

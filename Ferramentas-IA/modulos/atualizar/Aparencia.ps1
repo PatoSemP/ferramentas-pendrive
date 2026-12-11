@@ -39,7 +39,11 @@ public class ConsFontePainel {
 "@
         }
         [ConsFontePainel]::Aplicar([int16]$Tamanho)
-        cmd /c "mode con: cols=118 lines=36" | Out-Null
+        cmd /c "mode con: cols=110 lines=48" | Out-Null
+        try {
+            $ui = $Host.UI.RawUI
+            $ui.BufferSize = New-Object System.Management.Automation.Host.Size 110, 4000
+        } catch { }
     } catch { }
 }
 
@@ -74,9 +78,11 @@ function Write-Barra {
     $bar = ('#' * $cheio).PadRight($script:BarraLargura, '-')
     $extra = if ($Porcento -lt 100) { '  [C] cancelar' } else { '' }
     $linha = "  [{0}] {1,3}%  {2}{3}" -f $bar, $Porcento, $Texto, $extra
-    Write-Host ("`r" + $linha.PadRight(110)) -NoNewline -ForegroundColor $Cor
+    Write-Host ("`r" + $linha.PadRight(108)) -NoNewline -ForegroundColor $Cor
     if ($Porcento -ge 100) { Write-Host '' }
 }
+
+function Fim-Barra { Write-Host '' }
 
 function Wait-ProcessoBarra {
     param(

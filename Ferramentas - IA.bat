@@ -17,7 +17,7 @@ set "MOD=%~dp0Ferramentas-IA\modulos"
 set "PS=powershell -NoProfile -ExecutionPolicy Bypass -File"
 
 color 1F
-mode con: cols=118 lines=36
+mode con: cols=110 lines=48
 
 echo.
 echo  Verificando atualizacao...
